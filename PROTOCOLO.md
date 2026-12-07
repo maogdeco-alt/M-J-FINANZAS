@@ -23,7 +23,7 @@ la app o sin ella.
 | I1 | Ningún radicado repetido | contar únicos vs filas |
 | I2 | Todo radicado tiene 15 dígitos y es numérico | expresión regular |
 | I3 | Todo radicado del archivo está en el reporte de ORFEO de esa semana | cruce |
-| I4 | Ninguna fila con fecha de asignación fuera de la semana declarada | comparar contra el rango |
+| I4 | Ninguna fila con fecha de asignación fuera de la semana declarada, **o que ella lo haya elegido a sabiendas** (07-12-2026: la app avisa al descargar y deja elegir «con todos» o «solo la semana más reciente»; ya no frena) | comparar contra el rango |
 | I5 | Todo correo tiene estructura válida y dominio conocido | validación real, no "¿tiene arroba?" |
 | I6 | Todo comparendo tiene entre 6 y 12 dígitos | longitud |
 | I7 | Las dos columnas COMPARENDO coinciden fila por fila | comparación |

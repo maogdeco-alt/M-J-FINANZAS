@@ -95,7 +95,10 @@ with sync_playwright() as pw:
     pag.wait_for_timeout(1500)
     ok(pag.locator("#masivaListaBadge").inner_text()=="3",
        "los 3 entran a la masiva (no se descartó ninguno) → "+pag.locator("#masivaListaBadge").inner_text())
-    ok(B.descargar(pag) is None, "la masiva NO sale con dos semanas mezcladas")
+    ok(B.descargar(pag) is None, "la masiva no sale a ciegas con dos semanas mezcladas")
+    ok(pag.evaluate("()=>{const d=document.getElementById('avisoSemanasDialog'); return !!(d && d.open);}"), "sale el aviso de semanas (07-12-2026: avisa, no frena)")
+    ok(pag.locator("#avisoSemanasDetalle").inner_text().count(REASIG)>=1, "y nombra el radicado asignado dos veces")
+    pag.click("#avisoSemanasVolver"); pag.wait_for_timeout(300)
     franja = pag.locator("#avisoSemanas")
     ok(franja.is_visible(), "una franja fija arriba lo dice")
     t = franja.inner_text()

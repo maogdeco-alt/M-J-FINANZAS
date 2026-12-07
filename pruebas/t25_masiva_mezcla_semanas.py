@@ -10,6 +10,7 @@
 # existía. Se descubrió cruzando a mano contra ORFEO, un mes después.
 #
 # Hasta el 04-11-2026 no se bloqueaba la entrega (se avisaba y se ofrecía bajar una sola semana).
+# El 07-12-2026, a petición de ella, se volvió a eso: la franja y un aviso al descargar, y la masiva sale.
 # Desde el rediseño simple, con su visto bueno, SÍ se bloquea: la masiva es de una semana, y una
 # lista con dos lo dice desde que pasa, en una franja fija arriba, no al final.
 import sys, os; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -51,9 +52,17 @@ with sync_playwright() as pw:
     ok("24-08-2026" in t and "28-09-2026" in t, "con sus fechas → "+t[-200:])
     ok(all(r in t for r in AHORA+AGOSTO), "y los radicados de cada una")
 
-    print("2) LA MASIVA NO SALE ASÍ")
-    ok(B.descargar(pag) is None, "no se descarga")
-    ok("semanas" in B.toast(pag), "y dice por qué → "+B.toast(pag)[:90])
+    print("2) LA MASIVA NO SALE A CIEGAS: PRIMERO EL AVISO, Y LUEGO SÍ SALE (07-12-2026)")
+    ok(B.descargar(pag) is None, "no se descarga sin que ella elija")
+    ok(pag.evaluate("()=>{const d=document.getElementById('avisoSemanasDialog'); return !!(d && d.open);}"), "se abre el aviso de semanas")
+    det = pag.locator("#avisoSemanasDetalle").inner_text()
+    ok("2 semanas" in det and all(r in det for r in AHORA+AGOSTO), "y dice cuáles son de cada semana → "+det[:120])
+    ruta0 = B.descargar(pag, boton="#avisoSemanasTodos", espera=20000)
+    ok(ruta0 is not None, "con 'Descargar con todos' la masiva sale")
+    if ruta0:
+        ws=openpyxl.load_workbook(ruta0).active
+        rads=[str(ws.cell(row=i,column=1).value) for i in range(2,ws.max_row+1)]
+        ok(sorted(rads)==sorted(AHORA+AGOSTO), "con los cuatro → "+str(rads))
 
     print("3) CON UNA SOLA SEMANA, LA FRANJA SE VA Y LA MASIVA SALE")
     # Se mueven los dos de agosto a la misma semana que los otros, desde OTRA ventana (escrito desde

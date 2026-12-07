@@ -45,19 +45,17 @@ with sync_playwright() as pw:
     t=franja.inner_text()
     ok(VIEJO in t and BORDE in t and RECIENTE in t, "y nombra los radicados de cada semana → "+t[-200:])
 
-    print("2) la masiva no sale así")
-    ok(B.descargar(pag) is None, "no se descarga")
+    print("2) la masiva no sale de golpe: primero el aviso de semanas (07-12-2026: avisa, no frena)")
+    ok(B.descargar(pag) is None, "no se descarga sin que ella elija")
+    ok(pag.evaluate("()=>{const d=document.getElementById('avisoSemanasDialog'); return !!(d && d.open);}"), "se abre el aviso de semanas")
+    pag.click("#avisoSemanasVolver"); pag.wait_for_timeout(300)
     ok(pag.locator("#queuePanel .queue-item").count()==3, "y no se descartó ninguno")
 
-    print("3) la salida por rango ya no está, y forzada tampoco entrega")
+    print("3) la salida por rango ya no está a la vista")
     pag.click("#abrirDocumentosBtn"); pag.wait_for_timeout(500)
     ok(pag.locator("#cuadreRangoDescargar:visible").count()==0, "no se ve en Documentos")
-    try:
-        with pag.expect_download(timeout=4000):
-            pag.evaluate("()=>document.getElementById('cuadreRangoDescargar').click()")
-        ok(False, "disparada a la fuerza, NO descarga")
-    except Exception:
-        ok(True, "disparada a la fuerza, NO descarga")
+    # Hasta el 07-12-2026 aquí se comprobaba que, disparada a la fuerza, no entregara por la mezcla
+    # de semanas. Ella pidió que la mezcla avise y no frene: eso lo cubre t46.
     pag.evaluate("()=>document.querySelectorAll('dialog[open]').forEach(d=>d.close())"); pag.wait_for_timeout(300)
 
     print("4) al quitar el viejo (por ejemplo, cerrando su semana), la masiva sale")

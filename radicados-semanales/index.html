@@ -2700,6 +2700,17 @@
   </div>
   <div class="form-actions"><button class="btn primary" id="masivaBloqueadaCerrar" type="button">Entendido</button></div>
 </dialog>
+<!-- 07-12-2026: aviso (NO bloqueo) cuando lo que sale en la masiva es de más de una semana de
+     asignación. Las dos opciones descargan; ninguna borra nada de la lista. -->
+<dialog id="avisoSemanasDialog" class="small" aria-labelledby="avisoSemanasTitle">
+  <div class="panel-head"><h2 id="avisoSemanasTitle">Hay radicados de más de una semana</h2></div>
+  <div class="panel-body"><div id="avisoSemanasDetalle"></div></div>
+  <div class="form-actions">
+    <button class="btn" id="avisoSemanasVolver" type="button">Volver sin descargar</button>
+    <button class="btn" id="avisoSemanasUltima" type="button">Solo la semana más reciente</button>
+    <button class="btn primary" id="avisoSemanasTodos" type="button">Descargar con todos</button>
+  </div>
+</dialog>
 <dialog id="manualCopyDialog" class="small" aria-labelledby="manualCopyLabel">
   <div class="panel-head"><h2 id="manualCopyLabel">Copia este contenido</h2></div>
   <div class="panel-body">
@@ -6005,8 +6016,8 @@ if(xr(e,"index.xml"))throw new Error("Unsupported NUMBERS 09 file");throw new Er
       if(h.regla && HALLAZGOS_YA_CUBIERTOS[h.regla]) return;
       if(/^No tiene número de comparendo|^No tiene nombre de destinatario|^La plantilla de .* falta diligenciar Res/.test(h.texto || "")) return;
       // El mismo radicado con OTRA fecha de asignación no es un pegado doble: es una reasignación,
-      // dos expedientes de trabajo distintos (t21). Eso lo dice la franja de semanas mezcladas, que
-      // ya frena la masiva; aquí solo frena el pegado doble de verdad, con la misma fecha.
+      // dos expedientes de trabajo distintos (t21). Eso lo dice la franja de semanas mezcladas y el
+      // aviso al descargar (07-12-2026: avisa, no frena); aquí solo frena el pegado doble de verdad.
       if(/está DUPLICADO: aparece también/.test(h.texto || "") && !hayPegadoDoble(r)) return;
       // El espacio dentro del correo lo dicen dos reglas; basta con una.
       if(/tiene un ESPACIO adentro/.test(h.texto || "") && hall.some(function(o){ return o.regla === "R26" && o.grave; })) return;
@@ -12479,12 +12490,8 @@ if(xr(e,"index.xml"))throw new Error("Unsupported NUMBERS 09 file");throw new Er
       if(String(f[2]||"").trim() && (c.length < 6 || c.length > 12)) p.push(quien + "el comparendo no tiene entre 6 y 12 dígitos."); // I6
       if(String(f[2]) !== String(f[13])) p.push(quien + "las dos columnas COMPARENDO no coinciden.");  // I7
     });
-    var sem = {};
-    registros.forEach(function(r){
-      var d = parseDMY(normalizeDate(r.fechaAsignacion));
-      sem[d ? iso8601(lunesDe(d)) : "sin fecha"] = true;
-    });
-    if(Object.keys(sem).length > 1) p.push("Las filas son de más de una semana de asignación.");          // I4
+    // I4 (una sola semana de asignación) dejó de frenar el 07-12-2026, a petición de ella: ahora
+    // es el aviso de semanas antes de descargar (abrirAvisoSemanas), que deja elegir y descarga.
     return p;
   }
   function estadoDeLaEntrega(){
@@ -12503,12 +12510,11 @@ if(xr(e,"index.xml"))throw new Error("Unsupported NUMBERS 09 file");throw new Er
       irAlPendiente(e.pendientes.slice().sort(function(a,b){ return (a.order||0)-(b.order||0); })[0], true);
       return true;
     }
-    if(e.mezcla){
-      cerrarVentanasAbiertas();
-      pintarAvisoSemanas();
-      toast("Su lista tiene radicados de " + e.semanas.length + " semanas de asignación. Mire el aviso de arriba.");
-      return true;
-    }
+    // 07-12-2026: DOS SEMANAS EN LA LISTA YA NO FRENAN. Lo pidió ella: "si o si tiene que
+    // generarse la masiva". Antes (desde el 04-11) esto devolvía true y no había forma de sacar la
+    // masiva sin cerrar la semana, que archiva TODO, también lo de esta semana. Ahora la masiva
+    // pasa por el aviso de semanas (abrirAvisoSemanas), que dice cuáles son de cada semana y deja
+    // elegir, y las dos opciones descargan. Lo único que frena aquí son los PENDIENTES.
     return false;
   }
   function cerrarVentanasAbiertas(){
@@ -12516,18 +12522,136 @@ if(xr(e,"index.xml"))throw new Error("Unsupported NUMBERS 09 file");throw new Er
       var d = document.getElementById(id); if(d && d.open) d.close();
     });
   }
-  function generarMasivaFinal(){
-    commitCurrentEdits();
-    if(frenoDeEntrega()) return;
-    var eligible = finalDocEligible();
+  // ---------- LA MASIVA CON RADICADOS DE MÁS DE UNA SEMANA (07-12-2026) ----------
+  // La masiva SIEMPRE se genera. Si lo que va a salir es de más de una semana de asignación, antes
+  // de descargar se muestra un aviso propio de la app (nunca uno del navegador) con los radicados
+  // de cada semana, y ella elige:
+  //   · "todas": van todos. Es lo normal cuando los de la semana pasada quedaron sin entregar.
+  //   · "ultima": solo los de la semana más reciente, por si los otros YA salieron en otra masiva.
+  // Ninguna de las dos borra ni mueve nada de la lista: los que no salen siguen ahí, igual.
+  // Un radicado REASIGNADO (mismo número, otra fecha de asignación) sale UNA sola vez en el
+  // archivo, con la asignación más reciente: el mismo radicado dos veces es una base devuelta (I1).
+  // La otra fila sigue en la lista.
+  function claveSemana(r){
+    var d = parseDMY(normalizeDate(r && r.fechaAsignacion));
+    return d ? iso8601(lunesDe(d)) : "";
+  }
+  function semanasDe(lista){
+    var porSemana = {};
+    lista.forEach(function(r){
+      var d = parseDMY(normalizeDate(r.fechaAsignacion));
+      if(!d) return;
+      var l = lunesDe(d), k = iso8601(l);
+      (porSemana[k] = porSemana[k] || {clave:k, lunes:l, registros:[]}).registros.push(r);
+    });
+    return Object.keys(porSemana).sort().map(function(k){ return porSemana[k]; });
+  }
+  function registrosDeLaMasiva(modo){
+    var lista = finalDocEligible();
+    if(modo === "ultima"){
+      var sems = semanasDe(lista);
+      var ult = sems.length ? sems[sems.length-1].clave : "";
+      // Sin fecha legible no se puede saber la semana: se deja (quitarlo sería perderlo callado).
+      lista = lista.filter(function(r){ var k = claveSemana(r); return !k || k === ult; });
+    }
+    // El mismo radicado con varias asignaciones: sale la más reciente; si empatan, la última capturada.
+    var mejor = {}, reasignados = [];
+    lista.forEach(function(r){
+      var k = radicadoClave(r);
+      if(!k) return;
+      var m = mejor[k];
+      if(!m){ mejor[k] = r; return; }
+      if(reasignados.indexOf(k) === -1) reasignados.push(k);
+      var dr = parseDMY(normalizeDate(r.fechaAsignacion)), dm = parseDMY(normalizeDate(m.fechaAsignacion));
+      var tr = dr ? dr.getTime() : -1, tm = dm ? dm.getTime() : -1;
+      if(tr > tm || (tr === tm && (r.order||0) > (m.order||0))) mejor[k] = r;
+    });
+    var fuera = [];
+    var registros = lista.filter(function(r){
+      var k = radicadoClave(r);
+      if(!k || mejor[k] === r) return true;
+      fuera.push(r); return false;
+    });
+    return {registros: registros, reasignados: reasignados, fueraPorReasignacion: fuera};
+  }
+  var avisoSemanasAccion = null;
+  function abrirAvisoSemanas(accion){
+    var todas = registrosDeLaMasiva("todas");
+    // Las semanas se cuentan sobre TODO lo que entra a la masiva, antes de juntar los reasignados:
+    // así la asignación vieja de un radicado reasignado también se ve aquí y no se va callada.
+    var sems = semanasDe(finalDocEligible());
+    var ultima = sems[sems.length-1];
+    var nUltima = registrosDeLaMasiva("ultima").registros.length;
+    var dom = function(l){ return new Date(l.getFullYear(), l.getMonth(), l.getDate()+6); };
+    var html = "<p><b>" + (sems.length > 1
+        ? "Lo que va a salir en la masiva es de " + sems.length + " semanas de asignación."
+        : "Hay radicados asignados en más de una fecha.") + "</b> " +
+      "La masiva se descarga igual; solo elija cuáles van.</p><ul>" +
+      sems.map(function(sm){
+        return "<li>Semana del " + ddmm(sm.lunes) + " al " + ddmm(dom(sm.lunes)) + ": <b>" + sm.registros.length +
+          "</b> radicado" + (sm.registros.length === 1 ? "" : "s") + " (" +
+          sm.registros.map(function(r){ return escapeHtml(r.radicado || "?"); }).join(", ") + ")</li>";
+      }).join("") + "</ul>";
+    if(todas.reasignados.length){
+      html += "<p>Asignado" + (todas.reasignados.length === 1 ? "" : "s") + " en más de una fecha: " +
+        todas.reasignados.map(escapeHtml).join(", ") +
+        ". En el archivo sale una sola vez, con la fecha de asignación más reciente.</p>";
+    }
+    html += "<p>Si los de la semana anterior <b>ya los entregó</b> en otra masiva, elija la semana más reciente " +
+      "para no entregarlos dos veces. Ninguna opción borra nada de su lista.</p>";
+    document.getElementById("avisoSemanasDetalle").innerHTML = html;
+    document.getElementById("avisoSemanasTodos").textContent =
+      (accion === "copiar" ? "Copiar" : "Descargar") + " con todos (" + todas.registros.length + ")";
+    document.getElementById("avisoSemanasUltima").textContent =
+      (accion === "copiar" ? "Copiar" : "Descargar") + " solo la semana del " + ddmm(ultima.lunes) +
+      " (" + nUltima + ")";
+    document.getElementById("avisoSemanasUltima").hidden = sems.length < 2;
+    avisoSemanasAccion = accion;
+    document.getElementById("avisoSemanasDialog").showModal();
+  }
+  function entregarMasiva(accion, modo){
+    var sel = registrosDeLaMasiva(modo);
+    var eligible = sel.registros;
     if(!eligible.length){ toast("No hay radicados para la masiva (los DEVUELTO y AGENDAMIENTO no van en ella)."); return; }
     var filas = eligible.map(recordToMasivaRow);
     var problemas = revisarArchivoMasiva(filas, eligible);
     if(problemas.length){ mostrarMasivaBloqueada(problemas); return; }
+    var nSem = semanasDe(eligible).length;
+    var nota = nSem > 1 ? " OJO: van radicados de " + nSem + " semanas de asignación." : "";
+    if(accion === "copiar"){
+      copyOrShowManually(rowsToTSV(MASIVA_HEADERS, filas),
+        eligible.length + " filas copiadas — pégalas en una hoja nueva de Excel." + nota,
+        "Masiva (" + eligible.length + " radicados)");
+      return;
+    }
     registrarEntrega(false);
     var filename = "MASIVA_" + userSlug() + "_" + new Date().toISOString().slice(0,10);
-    downloadExcel(filename, MASIVA_HEADERS, filas, "Masiva descargada — " + eligible.length + " radicados, todos LISTOS.");
+    downloadExcel(filename, MASIVA_HEADERS, filas, "Masiva descargada — " + eligible.length + " radicados, todos LISTOS." + nota);
   }
+  function pedirMasiva(accion){
+    commitCurrentEdits();
+    if(frenoDeEntrega()) return;
+    if(!finalDocEligible().length){ toast("No hay radicados para la masiva (los DEVUELTO y AGENDAMIENTO no van en ella)."); return; }
+    if(semanasDe(finalDocEligible()).length > 1 || registrosDeLaMasiva("todas").reasignados.length){
+      cerrarVentanasAbiertas();
+      abrirAvisoSemanas(accion);
+      return;
+    }
+    entregarMasiva(accion, "todas");
+  }
+  function generarMasivaFinal(){ pedirMasiva("descargar"); }
+  ["avisoSemanasTodos", "avisoSemanasUltima"].forEach(function(id){
+    document.getElementById(id).addEventListener("click", function(){
+      var accion = avisoSemanasAccion || "descargar";
+      document.getElementById("avisoSemanasDialog").close();
+      avisoSemanasAccion = null;
+      entregarMasiva(accion, id === "avisoSemanasTodos" ? "todas" : "ultima");
+    });
+  });
+  document.getElementById("avisoSemanasVolver").addEventListener("click", function(){
+    avisoSemanasAccion = null;
+    document.getElementById("avisoSemanasDialog").close();
+  });
   function mostrarMasivaBloqueada(problemas){
     document.getElementById("masivaBloqueadaLista").innerHTML =
       problemas.map(function(t){ return "<li>" + escapeHtml(t) + "</li>"; }).join("");
@@ -12535,22 +12659,13 @@ if(xr(e,"index.xml"))throw new Error("Unsupported NUMBERS 09 file");throw new Er
   }
   document.getElementById("downloadFinalBtn").addEventListener("click", generarMasivaFinal);
   document.getElementById("descargarMasivaBtn").addEventListener("click", generarMasivaFinal);
-  document.getElementById("copyFinalBtn").addEventListener("click", function(){
-    commitCurrentEdits();
-    if(frenoDeEntrega()) return;
-    var eligible = finalDocEligible();
-    if(!eligible.length){ toast("No hay radicados para la masiva."); return; }
-    var filas = eligible.map(recordToMasivaRow);
-    var problemas = revisarArchivoMasiva(filas, eligible);
-    if(problemas.length){ mostrarMasivaBloqueada(problemas); return; }
-    copyOrShowManually(rowsToTSV(MASIVA_HEADERS, filas), eligible.length + " filas copiadas — pégalas en una hoja nueva de Excel", "Masiva (" + eligible.length + " radicados)");
-  });
+  document.getElementById("copyFinalBtn").addEventListener("click", function(){ pedirMasiva("copiar"); });
   document.getElementById("masivaBloqueadaCerrar").addEventListener("click", function(){
     document.getElementById("masivaBloqueadaDialog").close();
   });
   // EL AVISO DE SEMANAS MEZCLADAS, ARRIBA Y FIJO. Se ve desde que entra a la lista un radicado de
   // otra semana de asignación, no al descargar: así se corrige la fecha o se cierra la semana a
-  // tiempo. Mientras esté, la masiva no se descarga (invariante I4).
+  // tiempo. Desde el 07-12-2026 NO frena la masiva: al descargar, el aviso de semanas deja elegir.
   function pintarAvisoSemanas(){
     var caja = document.getElementById("avisoSemanas");
     if(!caja) return;
@@ -12558,8 +12673,8 @@ if(xr(e,"index.xml"))throw new Error("Unsupported NUMBERS 09 file");throw new Er
     if(semanas.length < 2){ caja.hidden = true; caja.innerHTML = ""; return; }
     caja.hidden = false;
     caja.innerHTML = "<b>Su lista tiene radicados de " + semanas.length + " semanas de asignación.</b> " +
-      "La masiva es de una sola semana, así que no se descarga así. Revise la fecha de asignación de estos radicados, " +
-      "o cierre primero la semana anterior: " +
+      "La masiva sí se descarga: al descargarla le muestro cuáles son de cada semana y usted elige si van todos " +
+      "o solo los de la semana más reciente. Revise también que la fecha de asignación de estos radicados esté bien: " +
       semanas.map(function(sm){
         var dom = new Date(sm.lunes.getFullYear(), sm.lunes.getMonth(), sm.lunes.getDate()+6);
         return "semana del " + ddmm(sm.lunes) + " al " + ddmm(dom) + ": " + sm.registros.length + " (" +

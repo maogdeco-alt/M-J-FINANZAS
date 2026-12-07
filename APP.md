@@ -322,6 +322,7 @@ memorando, y todos siguen el mismo patrón.
 | El conteo decía 219 y ORFEO 176 | Todas las fusiones comparan por `id` interno, ninguna por radicado: el mismo radicado pegado en dos sitios quedaba dos veces | Reparto por asignación + cuadre del conteo (t20) |
 | Agendamientos de la semana pasada mezclados | Al quitar repetidos se juntaba **solo por radicado**: un radicado reasignado perdía la asignación nueva y salía la vieja | Solo se junta con mismo radicado **y** misma fecha de asignación (t21) |
 | 124 radicados de agosto en la masiva del 2 de octubre | La masiva exportaba «todo lo que haya»: la palabra «semana» no existía para la app | Aviso de semanas mezcladas + descarga por rango (t25) |
+| 07-12-2026: no la dejó descargar la masiva por tener radicados de la semana pasada | El rediseño del 04-11 convirtió la mezcla de semanas en bloqueo (frenoDeEntrega + I4) y la única salida era cerrar la semana, que archiva también lo de esta | Mezcla de semanas avisa y no frena; diálogo «con todos» / «solo la semana más reciente» (t46) |
 | 34 correos rotos entregados sin una alerta | La regla era, literal, «¿tiene una arroba?» | R26: estructura, lo que sobre delante, espacios y dominio por parecido (t24) |
 | Un comparendo entregado como «11» | Ninguna regla miraba la longitud | R28, midiendo el número **corto**, que es el que sale al archivo (t24) |
 | Con la principal y la flotante abiertas, una dejaba de subir a la nube y mostraba «Se guardó desde otro lugar» el resto del día | Cada ventana sube con la marca de la última vez; en cuanto sube la otra, la marca queda vieja y Supabase rechaza la subida. La ventana rechazada se rendía. El servidor de mentira de las pruebas aceptaba todo, así que nadie lo vio | Al chocar, se trae la nube, se junta sin quitar nada (lo archivado no resucita) y se vuelve a subir (t27). `mock.py` ahora aplica el filtro como el real |
@@ -422,10 +423,21 @@ el radicado queda en la cola marcado, nunca se pierde. Tocar un radicado en la c
 
 **Descargar la masiva** (`generarMasivaFinal`): con un solo PENDIENTE no descarga, dice cuántos
 faltan y abre el primero. El botón ya muestra «faltan N» antes de tocarlo. Con todos LISTOS revisa
-el archivo mismo (I1, I2, I4, I5, I6, I7, I8 sobre las filas armadas) y descarga sin ventanas en
-medio. La plantilla de agendamientos exige igual que cada AGENDAMIENTO esté LISTO. Si la lista
-tiene radicados de dos semanas de asignación, una franja fija arriba lo dice desde que pasa, no al
-descargar, y la masiva no sale hasta arreglarlo.
+el archivo mismo (I1, I2, I5, I6, I7, I8 sobre las filas armadas) y descarga sin ventanas en
+medio. La plantilla de agendamientos exige igual que cada AGENDAMIENTO esté LISTO.
+
+**Radicados de más de una semana (07-12-2026, a petición de ella: «sí o sí tiene que generarse la
+masiva»).** La mezcla de semanas AVISA y NO FRENA. La franja fija de arriba lo sigue diciendo desde
+que pasa. Al descargar o copiar la masiva sale el diálogo propio `#avisoSemanasDialog` con los
+radicados de cada semana y tres botones: «Descargar con todos» (principal), «Descargar solo la
+semana del …» (por si los viejos ya salieron en otra masiva) y «Volver sin descargar». Ninguna
+opción borra ni mueve nada de la lista. Un radicado reasignado (mismo número, otra fecha de
+asignación) sale UNA vez, con la asignación más reciente (`registrosDeLaMasiva`); la otra fila sigue
+en la lista y el diálogo lo nombra. Lo único que frena la descarga es: (1) un radicado PENDIENTE
+(`frenoDeEntrega`, aprobado el 04-11) y (2) la red final `revisarArchivoMasiva` (I1, I2, I5, I6, I7,
+I8), que con todos LISTOS no debería saltar nunca. Hasta el 07-12 también frenaban la mezcla de
+semanas (`frenoDeEntrega`) e I4 dentro de `revisarArchivoMasiva`, y eso la dejó sin poder entregar
+(t46).
 
 **Lo que se quitó** (escondido con `hidden data-quitado="04-11-2026"`, no borrado del código):
 la revisión previa y su diálogo, los avisos inmediatos al avanzar, las confirmaciones «es
