@@ -1390,7 +1390,7 @@
           <div class="num" id="statTotal">0</div>
           <div class="label">Importados</div>
         </div>
-        <div class="stat-card pend" title="Pendiente = le falta algo o tiene un dato mal. Mientras haya pendientes, la masiva no se descarga.">
+        <div class="stat-card pend" title="Pendiente = le falta algo o tiene un dato mal. Al descargar la masiva, la app le avisa cuáles siguen pendientes.">
           <div class="num" id="statPend">0</div>
           <div class="label">Pendientes</div>
         </div>
@@ -2700,15 +2700,27 @@
   </div>
   <div class="form-actions"><button class="btn primary" id="masivaBloqueadaCerrar" type="button">Entendido</button></div>
 </dialog>
-<!-- 07-12-2026: aviso (NO bloqueo) cuando lo que sale en la masiva es de más de una semana de
-     asignación. Las dos opciones descargan; ninguna borra nada de la lista. -->
+<!-- 07-12-2026: aviso (NO bloqueo) antes de descargar o copiar la masiva: PENDIENTES y qué les
+     falta, sin clasificar, lo que encontró la revisión del archivo, y semanas de asignación. Las
+     opciones de descargar descargan siempre; ninguna borra nada de la lista. -->
 <dialog id="avisoSemanasDialog" class="small" aria-labelledby="avisoSemanasTitle">
-  <div class="panel-head"><h2 id="avisoSemanasTitle">Hay radicados de más de una semana</h2></div>
-  <div class="panel-body"><div id="avisoSemanasDetalle"></div></div>
+  <div class="panel-head"><h2 id="avisoSemanasTitle">Antes de descargar la masiva</h2></div>
+  <div class="panel-body"><div id="avisoSemanasDetalle" style="max-height:55vh;overflow:auto;"></div></div>
   <div class="form-actions">
     <button class="btn" id="avisoSemanasVolver" type="button">Volver sin descargar</button>
+    <button class="btn" id="avisoIrPendiente" type="button">Ir al primer pendiente</button>
     <button class="btn" id="avisoSemanasUltima" type="button">Solo la semana más reciente</button>
-    <button class="btn primary" id="avisoSemanasTodos" type="button">Descargar con todos</button>
+    <button class="btn primary" id="avisoSemanasTodos" type="button">Descargar igual</button>
+  </div>
+</dialog>
+<!-- 07-12-2026: lo mismo para la plantilla de agendamientos (decisión de ella ese día). -->
+<dialog id="avisoAgendaDialog" class="small" aria-labelledby="avisoAgendaTitle">
+  <div class="panel-head"><h2 id="avisoAgendaTitle">Antes de descargar la plantilla de agendamientos</h2></div>
+  <div class="panel-body"><div id="avisoAgendaDetalle" style="max-height:55vh;overflow:auto;"></div></div>
+  <div class="form-actions">
+    <button class="btn" id="avisoAgendaVolver" type="button">Volver sin descargar</button>
+    <button class="btn" id="avisoAgendaIrPendiente" type="button">Ir al primer pendiente</button>
+    <button class="btn primary" id="avisoAgendaIgual" type="button">Descargar igual</button>
   </div>
 </dialog>
 <dialog id="manualCopyDialog" class="small" aria-labelledby="manualCopyLabel">
@@ -7782,7 +7794,7 @@ if(xr(e,"index.xml"))throw new Error("Unsupported NUMBERS 09 file");throw new Er
       commitCurrentEdits();
       var saltar = function(){ selectRecord(newId); };
       // Desde el 04-11-2026 no sale ningún aviso aquí: el que se deja atrás queda PENDIENTE, a la
-      // vista en la cola y en el contador, y la masiva no se descarga mientras haya pendientes.
+      // vista en la cola y en el contador, y el aviso al descargar la masiva lo nombra (07-12-2026).
       saltar();
     }
   });
@@ -11992,22 +12004,64 @@ if(xr(e,"index.xml"))throw new Error("Unsupported NUMBERS 09 file");throw new Er
     });
     return {total:list.length, problemas:problemas};
   }
-  // Desde el 04-11-2026 la plantilla tampoco tiene revisión al final: se descarga cuando TODOS los
-  // agendamientos están LISTOS (faltasDe ya revisó cada uno, columnas de la plantilla incluidas).
-  // Si falta alguno, se abre el primero. Solo mira los agendamientos: la plantilla corre con el
-  // término del ciudadano y no tiene por qué esperar a que se termine la masiva.
-  function conRevisionAgenda(onProceed){
-    commitCurrentEdits();
+  // Del 04-11 al 07-12-2026 la plantilla solo se descargaba con TODOS los agendamientos LISTOS.
+  // Desde el 07-12 sale siempre, con aviso de los PENDIENTES (abajo). Solo mira los agendamientos:
+  // la plantilla corre con el término del ciudadano y no tiene por qué esperar a la masiva.
+  // 07-12-2026, decisión de ella: la plantilla tampoco se frena por PENDIENTES. Si hay alguno,
+  // sale un aviso propio de la app con cada agendamiento PENDIENTE y qué le falta, y los botones
+  // "Descargar igual", "Ir al primer pendiente" y "Volver sin descargar". Nada se borra de la lista.
+  var avisoAgendaSeguir = null, avisoAgendaPrimero = null;
+  function pendientesDeLaPlantilla(){
     olvidarListos();
-    var pendA = agendamientoList().filter(function(r){ return !esListo(r); });
-    if(pendA.length){
-      toast("Faltan " + pendA.length + " agendamiento(s) por dejar LISTOS. Le abro el primero.");
-      cerrarVentanasAbiertas();
-      irAlPendiente(pendA[0]);
-      return;
-    }
-    onProceed();
+    return agendamientoList().filter(function(r){ return !esListo(r); }).sort(porOrdenDeLista);
   }
+  function notaPendientesPlantilla(){
+    var ids = {};
+    agendamientoListaParaEntregar().forEach(function(r){ ids[r.id] = true; });
+    var n = pendientesDeLaPlantilla().filter(function(r){ return ids[r.id]; }).length;
+    return n ? " OJO: " + n + " van PENDIENTES (siguen marcados en su lista)." : "";
+  }
+  function conRevisionAgenda(onProceed, accion){
+    commitCurrentEdits();
+    var pendA = pendientesDeLaPlantilla();
+    if(!pendA.length){ onProceed(); return; }
+    var enPlantilla = {};
+    var lista = agendamientoListaParaEntregar();
+    lista.forEach(function(r){ enPlantilla[r.id] = true; });
+    var n = pendA.length;
+    document.getElementById("avisoAgendaDetalle").innerHTML =
+      "<p><b>" + n + " agendamiento" + (n === 1 ? "" : "s") + " sigue" + (n === 1 ? "" : "n") + " PENDIENTE" +
+      (n === 1 ? "" : "S") + ".</b> Va" + (n === 1 ? "" : "n") + " en la plantilla con lo que tiene" + (n === 1 ? "" : "n") +
+      ". Revise esto antes de entregar:</p><ul>" +
+      pendA.map(function(r){
+        return "<li><b>" + radicadoTxt(r) + "</b>: " + textoFaltas(r) +
+          (enPlantilla[r.id] ? "" : " <i>(no sale en la plantilla: es una fila repetida)</i>") + "</li>";
+      }).join("") + "</ul>" +
+      "<p>La plantilla se descarga igual. Nada se borra de su lista; los PENDIENTES siguen marcados para completarlos.</p>";
+    document.getElementById("avisoAgendaIgual").textContent =
+      (accion === "copiar" ? "Copiar" : "Descargar") + " igual (" + lista.length + ")";
+    avisoAgendaSeguir = onProceed;
+    avisoAgendaPrimero = pendA[0];
+    document.getElementById("avisoAgendaDialog").showModal();
+  }
+  document.getElementById("avisoAgendaIgual").addEventListener("click", function(){
+    var seguir = avisoAgendaSeguir;
+    avisoAgendaSeguir = null; avisoAgendaPrimero = null;
+    document.getElementById("avisoAgendaDialog").close();
+    if(seguir) seguir();
+  });
+  document.getElementById("avisoAgendaIrPendiente").addEventListener("click", function(){
+    var r = avisoAgendaPrimero;
+    avisoAgendaSeguir = null; avisoAgendaPrimero = null;
+    document.getElementById("avisoAgendaDialog").close();
+    if(!r) return;
+    cerrarVentanasAbiertas();
+    irAlPendiente(state.records.find(function(x){ return x.id === r.id; }) || r, true);
+  });
+  document.getElementById("avisoAgendaVolver").addEventListener("click", function(){
+    avisoAgendaSeguir = null; avisoAgendaPrimero = null;
+    document.getElementById("avisoAgendaDialog").close();
+  });
   function conRevisionAgendaVieja(onProceed){
     var informe = auditarPlantillaAgenda();
     if(!informe.problemas.length){ onProceed(); return; }
@@ -12040,17 +12094,19 @@ if(xr(e,"index.xml"))throw new Error("Unsupported NUMBERS 09 file");throw new Er
     conRevisionAgenda(function(){
       var filename = "AGENDAMIENTOS_" + userSlug() + "_" + new Date().toISOString().slice(0,10);
       downloadExcel(filename, PLANTILLA_AGENDA_HEADERS, list.map(recordToPlantillaAgendaRow),
-        "Plantilla de Agendamientos descargada — " + list.length + " radicados" + avisoRepesAgenda());
-    });
+        "Plantilla de Agendamientos descargada — " + list.length + " radicados" + avisoRepesAgenda() + "." +
+        notaPendientesPlantilla());
+    }, "descargar");
   });
   document.getElementById("copyAgendaBtn").addEventListener("click", function(){
     var list = agendamientoListaParaEntregar();
     if(!list.length){ toast("Aún no hay radicados con Formato = AGENDAMIENTO para exportar"); return; }
     conRevisionAgenda(function(){
       var text = rowsToTSV(PLANTILLA_AGENDA_HEADERS, list.map(recordToPlantillaAgendaRow));
-      copyOrShowManually(text, list.length + " filas copiadas — pégalas bajo los títulos de la plantilla" + avisoRepesAgenda(),
+      copyOrShowManually(text, list.length + " filas copiadas — pégalas bajo los títulos de la plantilla" + avisoRepesAgenda() + "." +
+        notaPendientesPlantilla(),
         "Plantilla de Agendamientos (" + list.length + " radicados)");
-    });
+    }, "copiar");
   });
   document.getElementById("downloadAgendaDetalleBtn").addEventListener("click", function(){
     var list = agendamientoList();
@@ -12109,7 +12165,7 @@ if(xr(e,"index.xml"))throw new Error("Unsupported NUMBERS 09 file");throw new Er
       badge.classList.toggle("faltan", !!nPend);
       var btnMas = document.getElementById("descargarMasivaBtn");
       if(btnMas) btnMas.title = nPend
-        ? "Faltan " + nPend + " radicado(s) por dejar LISTOS. La masiva se descarga cuando no quede ninguno."
+        ? "Faltan " + nPend + " radicado(s) por dejar LISTOS. La masiva se descarga igual y le avisa cuáles revisar."
         : (n ? "Todos LISTOS: descargar la masiva (.xlsx) con " + n + " radicados" : "Todavía no hay radicados para la masiva");
     }
     // El número NUNCA va solo: al lado dice de dónde sale. Un conteo que no se puede explicar es lo
@@ -12118,7 +12174,7 @@ if(xr(e,"index.xml"))throw new Error("Unsupported NUMBERS 09 file");throw new Er
     try{ nPendDoc = pendientesDeLaSemana().length; }catch(e){}
     document.getElementById("finalDocCount").textContent = nPendDoc
       ? "Faltan " + nPendDoc + " radicado" + (nPendDoc===1?"":"s") + " por dejar LISTO" + (nPendDoc===1?"":"S") +
-        ": la masiva se descarga cuando no quede ninguno · " + state.records.length + " en tu lista"
+        ": la masiva se descarga igual y le avisa cuáles revisar · " + state.records.length + " en tu lista"
       : n
       ? n + " radicado" + (n===1?"":"s") + " LISTO" + (n===1?"":"S") +
         " para el documento final · de " + state.records.length + " en tu lista" +
@@ -12336,7 +12392,6 @@ if(xr(e,"index.xml"))throw new Error("Unsupported NUMBERS 09 file");throw new Er
   document.getElementById("cuadreDesde").addEventListener("change", renderRango);
   document.getElementById("cuadreHasta").addEventListener("change", renderRango);
   document.getElementById("cuadreRangoDescargar").addEventListener("click", function(){
-    if(frenoDeEntrega()) return; // 04-11-2026: ningún camino descarga con pendientes
     var r = renderRango();
     if(!r.filas.length){ toast("Con ese rango no queda ningún radicado"); return; }
     var sufijo = (r.desde ? isoDeFecha(r.desde) : "inicio") + "_a_" + (r.hasta ? isoDeFecha(r.hasta) : "hoy");
@@ -12346,7 +12401,6 @@ if(xr(e,"index.xml"))throw new Error("Unsupported NUMBERS 09 file");throw new Er
       (r.sinFecha.length ? " · OJO: " + r.sinFecha.length + " sin fecha legible NO van incluidos" : ""));
   });
   document.getElementById("cuadreRangoCopiar").addEventListener("click", function(){
-    if(frenoDeEntrega()) return;
     var r = renderRango();
     if(!r.filas.length){ toast("Con ese rango no queda ningún radicado"); return; }
     copyOrShowManually(rowsToTSV(MASIVA_HEADERS, r.filas.map(recordToMasivaRow)),
@@ -12457,12 +12511,11 @@ if(xr(e,"index.xml"))throw new Error("Unsupported NUMBERS 09 file");throw new Er
   // ============================================================
   // DESCARGAR LA MASIVA (rediseño del 04-11-2026)
   // ------------------------------------------------------------
-  // Ya no hay revisión previa con avisos al final. La revisión se hizo radicado por radicado al
-  // guardar (faltasDe), así que aquí solo hay dos casos:
-  //   · Quedan PENDIENTES: no se descarga. Se va directo al primero, que dice qué le falta. El
-  //     botón ya mostraba cuántos faltan, así que no es una sorpresa.
-  //   · Todos LISTOS: se revisa el archivo mismo (las invariantes del PROTOCOLO, sobre las filas
-  //     que de verdad se van a escribir) y se descarga sin ventanas en el medio.
+  // La revisión se hace radicado por radicado al guardar (faltasDe). Desde el 07-12-2026, por
+  // decisión de ella, la masiva SIEMPRE se descarga:
+  //   · Todo LISTO, una semana, archivo sin hallazgos: se descarga sin ventanas en el medio.
+  //   · Si no: antes sale el aviso (abrirAvisoMasiva) con los PENDIENTES y qué les falta, los sin
+  //     clasificar, lo que encontró la revisión del archivo y las semanas; y se descarga igual.
   // ============================================================
   function semanasDeLaLista(){
     var porSemana = {};
@@ -12491,32 +12544,13 @@ if(xr(e,"index.xml"))throw new Error("Unsupported NUMBERS 09 file");throw new Er
       if(String(f[2]) !== String(f[13])) p.push(quien + "las dos columnas COMPARENDO no coinciden.");  // I7
     });
     // I4 (una sola semana de asignación) dejó de frenar el 07-12-2026, a petición de ella: ahora
-    // es el aviso de semanas antes de descargar (abrirAvisoSemanas), que deja elegir y descarga.
+    // es el aviso antes de descargar (abrirAvisoMasiva), que deja elegir y descarga.
     return p;
   }
-  function estadoDeLaEntrega(){
-    olvidarListos();
-    var pend = pendientesDeLaSemana();
-    var semanas = semanasDeLaLista();
-    return {pendientes: pend, semanas: semanas, mezcla: semanas.length > 1};
-  }
-  function frenoDeEntrega(){
-    var e = estadoDeLaEntrega();
-    if(e.pendientes.length){
-      var n = e.pendientes.length;
-      toast("Faltan " + n + " radicado" + (n === 1 ? "" : "s") + " por dejar LISTO" + (n === 1 ? "" : "S") +
-            ". La masiva se descarga cuando no quede ninguno. Le abro el primero.");
-      cerrarVentanasAbiertas();
-      irAlPendiente(e.pendientes.slice().sort(function(a,b){ return (a.order||0)-(b.order||0); })[0], true);
-      return true;
-    }
-    // 07-12-2026: DOS SEMANAS EN LA LISTA YA NO FRENAN. Lo pidió ella: "si o si tiene que
-    // generarse la masiva". Antes (desde el 04-11) esto devolvía true y no había forma de sacar la
-    // masiva sin cerrar la semana, que archiva TODO, también lo de esta semana. Ahora la masiva
-    // pasa por el aviso de semanas (abrirAvisoSemanas), que dice cuáles son de cada semana y deja
-    // elegir, y las dos opciones descargan. Lo único que frena aquí son los PENDIENTES.
-    return false;
-  }
+  // frenoDeEntrega() y estadoDeLaEntrega() se quitaron el 07-12-2026. Frenaban la masiva por
+  // PENDIENTES (desde el 04-11) y por semanas mezcladas, y la dejaron sin poder entregar. Ella
+  // decidió ese día que la masiva y la plantilla SIEMPRE salen, con un aviso: ver abrirAvisoMasiva
+  // y conRevisionAgenda.
   function cerrarVentanasAbiertas(){
     ["documentosDialog","agendaDialog","historialDialog"].forEach(function(id){
       var d = document.getElementById(id); if(d && d.open) d.close();
@@ -12574,67 +12608,161 @@ if(xr(e,"index.xml"))throw new Error("Unsupported NUMBERS 09 file");throw new Er
     });
     return {registros: registros, reasignados: reasignados, fueraPorReasignacion: fuera};
   }
-  var avisoSemanasAccion = null;
-  function abrirAvisoSemanas(accion){
+  // ---------- EL AVISO ANTES DE DESCARGAR LA MASIVA (07-12-2026) ----------
+  // Decisión de ella el 07-12-2026: la masiva SIEMPRE sale. Nada la frena: ni radicados de otra
+  // semana, ni PENDIENTES, ni la revisión final del archivo. Si hay algo que mirar, antes de
+  // descargar sale este aviso (propio de la app, nunca uno del navegador) con todo junto:
+  //   · los PENDIENTES que van en la masiva y qué le falta a cada uno;
+  //   · los que NO van por estar sin clasificar o con un formato que no existe (nunca callados);
+  //   · lo que la revisión final del archivo encontró y no está dicho ya arriba;
+  //   · los radicados de cada semana si son de más de una, y los asignados en dos fechas.
+  // Botones: "Descargar igual / con todos", "Solo la semana del …" (si hay más de una semana),
+  // "Ir al primer pendiente" y "Volver sin descargar". Ninguno borra ni cambia nada de la lista.
+  function radicadoTxt(r){ return escapeHtml((r && r.radicado) || "(sin número)"); }
+  function porOrdenDeLista(a, b){ return (a.order||0) - (b.order||0); }
+  function textoFaltas(r){
+    var f = [];
+    try{ f = faltasDeRegistro(r).map(function(x){ return x.texto; }); }catch(e){ f = ["no se pudo revisar"]; }
+    return escapeHtml(f.slice(0, 3).join(" · ")) + (f.length > 3 ? " · y " + (f.length - 3) + " más" : "");
+  }
+  // La fila de la masiva de un radicado. Si un dato raro hiciera fallar el armado, la fila sale
+  // con el número de radicado y lo demás vacío: el archivo se genera igual, y ese radicado ya está
+  // PENDIENTE ("la app no pudo armar la fila"), así que el aviso lo nombra.
+  function filaMasivaSegura(r){
+    try{ return recordToMasivaRow(r); }
+    catch(e){ var f = MASIVA_HEADERS.map(function(){ return ""; }); f[0] = (r && r.radicado) || ""; return f; }
+  }
+  function infoAntesDeDescargar(){
+    olvidarListos();
     var todas = registrosDeLaMasiva("todas");
+    var enMasiva = {};
+    todas.registros.forEach(function(r){ enMasiva[r.id] = true; });
+    var pend = pendientesDeLaSemana().slice().sort(porOrdenDeLista);
+    var pendEnMasiva = pend.filter(function(r){ return enMasiva[r.id]; });
+    var sinClasificar = state.records.filter(function(r){
+      return !isDone(r) || !formatoEsConocido(r.formato);
+    }).sort(porOrdenDeLista);
+    var yaDichos = pendEnMasiva.map(function(r){ return "Radicado " + (r.radicado || "(sin número)") + ": "; });
+    var problemas = [];
+    try{ problemas = revisarArchivoMasiva(todas.registros.map(filaMasivaSegura), todas.registros); }catch(e){ problemas = []; }
+    problemas = problemas.filter(function(t){
+      return !yaDichos.some(function(p){ return t.indexOf(p) === 0; });
+    });
     // Las semanas se cuentan sobre TODO lo que entra a la masiva, antes de juntar los reasignados:
     // así la asignación vieja de un radicado reasignado también se ve aquí y no se va callada.
     var sems = semanasDe(finalDocEligible());
-    var ultima = sems[sems.length-1];
-    var nUltima = registrosDeLaMasiva("ultima").registros.length;
-    var dom = function(l){ return new Date(l.getFullYear(), l.getMonth(), l.getDate()+6); };
-    var html = "<p><b>" + (sems.length > 1
-        ? "Lo que va a salir en la masiva es de " + sems.length + " semanas de asignación."
-        : "Hay radicados asignados en más de una fecha.") + "</b> " +
-      "La masiva se descarga igual; solo elija cuáles van.</p><ul>" +
-      sems.map(function(sm){
-        return "<li>Semana del " + ddmm(sm.lunes) + " al " + ddmm(dom(sm.lunes)) + ": <b>" + sm.registros.length +
-          "</b> radicado" + (sm.registros.length === 1 ? "" : "s") + " (" +
-          sm.registros.map(function(r){ return escapeHtml(r.radicado || "?"); }).join(", ") + ")</li>";
-      }).join("") + "</ul>";
-    if(todas.reasignados.length){
-      html += "<p>Asignado" + (todas.reasignados.length === 1 ? "" : "s") + " en más de una fecha: " +
-        todas.reasignados.map(escapeHtml).join(", ") +
-        ". En el archivo sale una sola vez, con la fecha de asignación más reciente.</p>";
+    return {todas: todas, pend: pend, pendEnMasiva: pendEnMasiva, sinClasificar: sinClasificar,
+            problemas: problemas, sems: sems,
+            hayAlgo: !!(pendEnMasiva.length || sinClasificar.length || problemas.length ||
+                        sems.length > 1 || todas.reasignados.length)};
+  }
+  var avisoSemanasAccion = null, avisoPrimerPendiente = null;
+  function abrirAvisoMasiva(accion, info){
+    var verbo = accion === "copiar" ? "Copiar" : "Descargar";
+    var html = "";
+    var n = info.pendEnMasiva.length;
+    if(n){
+      html += "<p><b>" + n + " radicado" + (n === 1 ? "" : "s") + " de la masiva sigue" + (n === 1 ? "" : "n") +
+        " PENDIENTE" + (n === 1 ? "" : "S") + ".</b> Va" + (n === 1 ? "" : "n") + " en el archivo con lo que tiene" +
+        (n === 1 ? "" : "n") + ". Revise esto antes de entregar:</p><ul>" +
+        info.pendEnMasiva.map(function(r){
+          return "<li><b>" + radicadoTxt(r) + "</b>" + (r.formato ? " (" + escapeHtml(r.formato) + ")" : "") +
+            ": " + textoFaltas(r) + "</li>";
+        }).join("") + "</ul>";
     }
-    html += "<p>Si los de la semana anterior <b>ya los entregó</b> en otra masiva, elija la semana más reciente " +
-      "para no entregarlos dos veces. Ninguna opción borra nada de su lista.</p>";
+    var k = info.sinClasificar.length;
+    if(k){
+      html += "<p><b>" + k + " radicado" + (k === 1 ? "" : "s") + " NO va" + (k === 1 ? "" : "n") +
+        " en la masiva porque está" + (k === 1 ? "" : "n") + " sin clasificar</b> (sin formato, o con uno que no existe). " +
+        "Si debe" + (k === 1 ? "" : "n") + " ir, clasifíquelo" + (k === 1 ? "" : "s") + " y vuelva a descargar: " +
+        info.sinClasificar.map(function(r){
+          return radicadoTxt(r) + (r.formato ? " (\"" + escapeHtml(r.formato) + "\")" : "");
+        }).join(", ") + ".</p>";
+    }
+    if(info.problemas.length){
+      html += "<p><b>La revisión del archivo encontró:</b></p><ul>" +
+        info.problemas.map(function(t){ return "<li>" + escapeHtml(t) + "</li>"; }).join("") + "</ul>";
+    }
+    var sems = info.sems;
+    if(sems.length > 1 || info.todas.reasignados.length){
+      var dom = function(l){ return new Date(l.getFullYear(), l.getMonth(), l.getDate()+6); };
+      html += "<p><b>" + (sems.length > 1
+          ? "Lo que va a salir es de " + sems.length + " semanas de asignación."
+          : "Hay radicados asignados en más de una fecha.") + "</b></p><ul>" +
+        sems.map(function(sm){
+          return "<li>Semana del " + ddmm(sm.lunes) + " al " + ddmm(dom(sm.lunes)) + ": <b>" + sm.registros.length +
+            "</b> radicado" + (sm.registros.length === 1 ? "" : "s") + " (" +
+            sm.registros.map(radicadoTxt).join(", ") + ")</li>";
+        }).join("") + "</ul>";
+      if(info.todas.reasignados.length){
+        html += "<p>Asignado" + (info.todas.reasignados.length === 1 ? "" : "s") + " en más de una fecha: " +
+          info.todas.reasignados.map(escapeHtml).join(", ") +
+          ". En el archivo sale una sola vez, con la fecha de asignación más reciente.</p>";
+      }
+      if(sems.length > 1){
+        html += "<p>Si los de la semana anterior <b>ya los entregó</b> en otra masiva, elija la semana más reciente " +
+          "para no entregarlos dos veces.</p>";
+      }
+    }
+    html += "<p>La masiva se descarga igual. Ninguna opción borra nada de su lista" +
+      (info.pend.length ? "; los PENDIENTES siguen marcados para completarlos." : ".") + "</p>";
     document.getElementById("avisoSemanasDetalle").innerHTML = html;
+    var igual = !!(n || info.problemas.length);
     document.getElementById("avisoSemanasTodos").textContent =
-      (accion === "copiar" ? "Copiar" : "Descargar") + " con todos (" + todas.registros.length + ")";
-    document.getElementById("avisoSemanasUltima").textContent =
-      (accion === "copiar" ? "Copiar" : "Descargar") + " solo la semana del " + ddmm(ultima.lunes) +
-      " (" + nUltima + ")";
-    document.getElementById("avisoSemanasUltima").hidden = sems.length < 2;
+      verbo + (igual ? " igual" : "") + (sems.length > 1 ? " con todos" : "") + " (" + info.todas.registros.length + ")";
+    var bUlt = document.getElementById("avisoSemanasUltima");
+    bUlt.hidden = sems.length < 2;
+    if(sems.length > 1){
+      bUlt.textContent = verbo + " solo la semana del " + ddmm(sems[sems.length-1].lunes) +
+        " (" + registrosDeLaMasiva("ultima").registros.length + ")";
+    }
+    avisoPrimerPendiente = info.pendEnMasiva[0] || info.sinClasificar[0] || null;
+    document.getElementById("avisoIrPendiente").hidden = !avisoPrimerPendiente;
     avisoSemanasAccion = accion;
     document.getElementById("avisoSemanasDialog").showModal();
   }
   function entregarMasiva(accion, modo){
+    olvidarListos();
     var sel = registrosDeLaMasiva(modo);
     var eligible = sel.registros;
     if(!eligible.length){ toast("No hay radicados para la masiva (los DEVUELTO y AGENDAMIENTO no van en ella)."); return; }
-    var filas = eligible.map(recordToMasivaRow);
-    var problemas = revisarArchivoMasiva(filas, eligible);
-    if(problemas.length){ mostrarMasivaBloqueada(problemas); return; }
+    var filas = eligible.map(filaMasivaSegura);
+    var problemas = [];
+    try{ problemas = revisarArchivoMasiva(filas, eligible); }catch(e){ problemas = []; }
+    var nPend = eligible.filter(function(r){ return !esListo(r); }).length;
     var nSem = semanasDe(eligible).length;
-    var nota = nSem > 1 ? " OJO: van radicados de " + nSem + " semanas de asignación." : "";
+    var nota = (nPend ? " OJO: " + nPend + " van PENDIENTES (siguen marcados en su lista)." : "") +
+               (!nPend && problemas.length ? " OJO: revise lo que dijo el aviso." : "") +
+               (nSem > 1 ? " Van radicados de " + nSem + " semanas de asignación." : "");
     if(accion === "copiar"){
       copyOrShowManually(rowsToTSV(MASIVA_HEADERS, filas),
         eligible.length + " filas copiadas — pégalas en una hoja nueva de Excel." + nota,
         "Masiva (" + eligible.length + " radicados)");
       return;
     }
-    registrarEntrega(false);
+    // La constancia de la entrega no puede impedir la entrega: si fallara, se descarga igual.
+    try{ registrarEntrega(!!(nPend || problemas.length)); }catch(e){}
     var filename = "MASIVA_" + userSlug() + "_" + new Date().toISOString().slice(0,10);
-    downloadExcel(filename, MASIVA_HEADERS, filas, "Masiva descargada — " + eligible.length + " radicados, todos LISTOS." + nota);
+    downloadExcel(filename, MASIVA_HEADERS, filas, "Masiva descargada — " + eligible.length + " radicados" +
+      (nPend || problemas.length ? "." : ", todos LISTOS.") + nota);
   }
   function pedirMasiva(accion){
     commitCurrentEdits();
-    if(frenoDeEntrega()) return;
-    if(!finalDocEligible().length){ toast("No hay radicados para la masiva (los DEVUELTO y AGENDAMIENTO no van en ella)."); return; }
-    if(semanasDe(finalDocEligible()).length > 1 || registrosDeLaMasiva("todas").reasignados.length){
+    var info = infoAntesDeDescargar();
+    if(!info.todas.registros.length){
+      if(info.sinClasificar.length){
+        toast("Todavía no hay radicados clasificados para la masiva: " + info.sinClasificar.length +
+              " siguen sin clasificar. Le abro el primero.");
+        cerrarVentanasAbiertas();
+        irAlPendiente(info.sinClasificar[0], true);
+        return;
+      }
+      toast("No hay radicados para la masiva (los DEVUELTO y AGENDAMIENTO no van en ella).");
+      return;
+    }
+    if(info.hayAlgo){
       cerrarVentanasAbiertas();
-      abrirAvisoSemanas(accion);
+      abrirAvisoMasiva(accion, info);
       return;
     }
     entregarMasiva(accion, "todas");
@@ -12644,14 +12772,23 @@ if(xr(e,"index.xml"))throw new Error("Unsupported NUMBERS 09 file");throw new Er
     document.getElementById(id).addEventListener("click", function(){
       var accion = avisoSemanasAccion || "descargar";
       document.getElementById("avisoSemanasDialog").close();
-      avisoSemanasAccion = null;
+      avisoSemanasAccion = null; avisoPrimerPendiente = null;
       entregarMasiva(accion, id === "avisoSemanasTodos" ? "todas" : "ultima");
     });
   });
+  document.getElementById("avisoIrPendiente").addEventListener("click", function(){
+    var r = avisoPrimerPendiente;
+    avisoSemanasAccion = null; avisoPrimerPendiente = null;
+    document.getElementById("avisoSemanasDialog").close();
+    if(!r) return;
+    cerrarVentanasAbiertas();
+    irAlPendiente(state.records.find(function(x){ return x.id === r.id; }) || r, true);
+  });
   document.getElementById("avisoSemanasVolver").addEventListener("click", function(){
-    avisoSemanasAccion = null;
+    avisoSemanasAccion = null; avisoPrimerPendiente = null;
     document.getElementById("avisoSemanasDialog").close();
   });
+  // Ya no se usa desde el 07-12-2026 (la revisión final avisa, no frena). Se deja por si acaso.
   function mostrarMasivaBloqueada(problemas){
     document.getElementById("masivaBloqueadaLista").innerHTML =
       problemas.map(function(t){ return "<li>" + escapeHtml(t) + "</li>"; }).join("");

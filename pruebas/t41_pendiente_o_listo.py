@@ -6,8 +6,9 @@
 # estado segura que no hay errores, inconsistencias, ni falta información."
 #
 # Se comprueba: que "Guardar y siguiente" no avanza mientras falte algo y dice QUÉ, en la casilla;
-# que lo escrito sí queda guardado; que "Descargar masiva" no descarga con pendientes (y lo dice en
-# el botón antes de tocarlo); que no sale ningún diálogo de "¿es correcto?"; que un dominio de
+# que lo escrito sí queda guardado; que "Descargar masiva" con pendientes abre el aviso que los
+# nombra (hasta el 07-12-2026 no descargaba; ese día ella decidió que salga igual con aviso, t47) y
+# lo dice en el botón antes de tocarlo; que no sale ningún diálogo de "¿es correcto?"; que un dominio de
 # correo raro se aprende una vez; y que con todo LISTO descarga directo. Datos inventados.
 import sys, os, openpyxl
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -51,8 +52,11 @@ with sync_playwright() as pw:
             pag.click("#descargarMasivaBtn")
         descargo = True
     except Exception: pass
-    ok(not descargo, "con pendientes, «Descargar masiva» NO descarga")
-    ok(pag.locator("#preflightDialog[open]").count() == 0, "y no abre ninguna revisión al final")
+    ok(not descargo, "con pendientes, «Descargar masiva» no descarga sin que ella elija")
+    # 07-12-2026: ya no frena; abre el aviso que nombra el pendiente y deja descargar igual (t47).
+    ok(B.aviso_masiva(pag) and R1 in B.texto_aviso(pag), "abre el aviso que nombra el pendiente → "+B.texto_aviso(pag)[:120])
+    ok(pag.locator("#preflightDialog[open]").count() == 0, "y no abre la revisión previa vieja")
+    B.cerrar_aviso(pag)
 
     # 3) Se completa: ahora sí sigue, y queda LISTO.
     B.ir_a(pag, R1); B.escribir(pag, "#cc_direccion", "jose.perez@gmail.com")

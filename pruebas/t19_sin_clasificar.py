@@ -28,13 +28,18 @@ with sync_playwright() as pw:
         pag.click("#cc_save"); pag.wait_for_timeout(500); B.confirmar_nombre(pag); B.cerrar_alerta(pag)
     pag.wait_for_timeout(700)
 
-    print("1) al generar la masiva NO sale, y lo dice (04-11-2026: antes avisaba y dejaba seguir)")
+    print("1) al generar la masiva no sale a ciegas: el aviso dice que hay uno sin clasificar que NO va")
+    # Del 04-11 al 07-12-2026 la masiva no salía. Desde el 07-12 (decisión de ella, t47) sale igual,
+    # pero el sin clasificar NUNCA se queda fuera callado: lo nombra el aviso antes de descargar.
     ok("faltan 1" in pag.locator("#masivaListaBadge").inner_text().lower(),
        "el botón ya lo anunciaba antes de tocarlo")
-    ok(B.descargar(pag) is None, "no se descarga una masiva a la que le falta un radicado")
-    ok("Faltan 1" in B.toast(pag), "dice cuántos faltan → "+B.toast(pag)[:90])
+    ok(B.descargar(pag) is None, "no se descarga sin que ella elija")
+    ok(pag.evaluate("()=>{const d=document.getElementById('avisoSemanasDialog'); return !!(d && d.open);}"), "se abre el aviso")
+    det = pag.locator("#avisoSemanasDetalle").inner_text()
+    ok(OLVIDADO in det and "sin clasificar" in det.lower(), "y nombra el radicado sin clasificar → "+det[:160])
 
-    print("2) y lleva directo al radicado olvidado")
+    print("2) 'Ir al primer pendiente' lleva directo al radicado olvidado")
+    pag.click("#avisoIrPendiente"); pag.wait_for_timeout(700)
     ok(OLVIDADO in pag.locator("#cc_radicadoLabel").inner_text(),
        "abre el radicado olvidado en el Paso 2 → "+pag.locator("#cc_radicadoLabel").inner_text())
     ok("FORMATO" in " ".join(B.faltas(pag)), "con la caja diciendo que le falta la clasificación → "+" | ".join(B.faltas(pag))[:90])

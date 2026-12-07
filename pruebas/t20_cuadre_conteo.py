@@ -121,7 +121,11 @@ with sync_playwright() as pw:
     print("5) EL ARCHIVO NO SALE CON REPETIDOS; al borrar la fila de sobra, sale limpio")
     pag.click("#cuadreClose"); pag.wait_for_timeout(300)
     pag.evaluate("()=>document.querySelectorAll('dialog[open]').forEach(d=>d.close())"); pag.wait_for_timeout(300)
-    ok(B.descargar(pag) is None, "con las filas repetidas la masiva no sale")
+    # Desde el 07-12-2026 nada frena la masiva: no sale a ciegas, el aviso nombra los repetidos.
+    ok(B.descargar(pag) is None, "con filas repetidas la masiva no sale sin que ella elija")
+    av = B.texto_aviso(pag)
+    ok(R1 in av or R2 in av, "el aviso nombra los repetidos como PENDIENTES → "+av[:140])
+    B.cerrar_aviso(pag)
     # se borran las dos copias a medio hacer de la otra ventana (las que no tienen resolución)
     for rad in (R1,R2):
         pag.evaluate("()=>{const b=document.querySelector('#filterTabs button[data-filter=\"all\"]'); if(b) b.click();}")

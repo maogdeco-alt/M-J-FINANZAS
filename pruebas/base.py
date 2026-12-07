@@ -200,3 +200,17 @@ def abrir_reglas(pag):
     sigue en la app y las pruebas lo siguen leyendo para comprobar que ninguna regla se perdió."""
     pag.evaluate("()=>document.getElementById('reglasBtn').click()")
     pag.wait_for_timeout(300)
+
+
+# 07-12-2026: la masiva ya no se frena. Si hay algo que mirar (PENDIENTES, sin clasificar, dos
+# semanas...), al descargar sale el aviso #avisoSemanasDialog y ella elige. Estas tres ayudas son
+# para las pruebas que antes esperaban el bloqueo: comprueban el aviso y lo cierran con «Volver».
+def aviso_masiva(pag):
+    return pag.evaluate("()=>{const d=document.getElementById('avisoSemanasDialog'); return !!(d && d.open);}")
+
+def texto_aviso(pag):
+    return pag.locator("#avisoSemanasDetalle").inner_text() if aviso_masiva(pag) else ""
+
+def cerrar_aviso(pag):
+    if aviso_masiva(pag):
+        pag.click("#avisoSemanasVolver"); pag.wait_for_timeout(300)

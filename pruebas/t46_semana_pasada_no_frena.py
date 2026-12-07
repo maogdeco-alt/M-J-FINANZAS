@@ -13,7 +13,7 @@
 # Las dos descargan. Ningún radicado se borra de la lista por elegir una u otra.
 # Un radicado REASIGNADO (mismo número con dos fechas de asignación) sale UNA vez en el archivo,
 # con la asignación más reciente, y la otra fila sigue en la lista.
-# Lo que sigue frenando es lo que ella aprobó el 04-11: radicados PENDIENTES.
+# Desde la decisión del 07-12 (t47) tampoco frenan los PENDIENTES: van en el mismo aviso.
 import sys, os; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from playwright.sync_api import sync_playwright
 import base as B, openpyxl
@@ -141,11 +141,15 @@ with sync_playwright() as pw:
     ok(ruta3 is not None, "el rango se descarga → "+B.toast(pag)[:100])
     pag.evaluate("()=>{const d=document.getElementById('cuadreDialog'); if(d.open) d.close();}")
 
-    print("8) UN PENDIENTE SIGUE FRENANDO (regla aprobada el 04-11)")
+    print("8) UN PENDIENTE TAMPOCO FRENA: VA EN EL MISMO AVISO Y LA MASIVA SALE (decisión del 07-12, t47)")
     B.ir_a(pag, ESTA[0]); B.escribir(pag,"#cc_res",""); pag.click("#cc_save")
     pag.wait_for_timeout(700); B.cerrar_alerta(pag)
-    ok(B.descargar(pag) is None, "con un PENDIENTE la masiva no sale")
-    ok("LISTO" in B.toast(pag), "y dice por qué → "+B.toast(pag)[:90])
+    ok(B.descargar(pag) is None, "no sale sin que ella elija")
+    ok(dialogo_visible(pag), "se abre el aviso")
+    det = pag.locator("#avisoSemanasDetalle").inner_text() if dialogo_visible(pag) else ""
+    ok(ESTA[0] in det and "PENDIENTE" in det.upper() and "23-11" in det, "nombra el pendiente y las dos semanas")
+    ruta4 = B.descargar(pag, boton="#avisoSemanasTodos", espera=20000) if dialogo_visible(pag) else None
+    ok(ruta4 is not None, "y con 'Descargar igual con todos' sale → "+B.toast(pag)[:120])
 
     print("errores js:", err or "ninguno")
     if err: fallos.append("errores de JavaScript")

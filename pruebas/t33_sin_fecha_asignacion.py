@@ -76,7 +76,10 @@ with sync_playwright() as pw:
     ok(g.get(RAD[1], {}).get("res") == "770002", "y el 02 conserva su resolución")
 
     pag.evaluate("()=>document.querySelectorAll('dialog[open]').forEach(d=>d.close())")
-    ok(B.descargar(pag) is None, "la masiva NO sale con radicados sin fecha de asignación")
+    ok(B.descargar(pag) is None, "la masiva no sale a ciegas con radicados sin fecha de asignación")
+    av = B.texto_aviso(pag)
+    ok(RAD[0] in av and RAD[1] in av, "el aviso nombra los dos (07-12-2026: avisa, no frena) → "+av[:140])
+    B.cerrar_aviso(pag)
     ok("faltan 2" in pag.locator("#masivaListaBadge").inner_text(), "y el botón dice que faltan los dos → "+pag.locator("#masivaListaBadge").inner_text())
     B.ir_a(pag, RAD[0]); pag.click("#cc_save"); pag.wait_for_timeout(500); B.confirmar_nombre(pag)
     f = " | ".join(B.faltas(pag))

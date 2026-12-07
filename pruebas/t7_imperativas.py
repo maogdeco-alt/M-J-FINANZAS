@@ -29,9 +29,15 @@ with sync_playwright() as pw:
     ok("Código de infracción F" in t and "Estado" in t and "DEVUELTO" in t,
        "y nombra las dos reglas rotas (R09 código F, R10 estado no VIGENTE) → "+t.replace("\n"," | ")[:160])
 
-    print("2) la masiva NO sale con eso así (04-11-2026: antes la revisión previa avisaba y dejaba seguir)")
-    ok(B.descargar(pag) is None, "no se descarga")
-    ok("Faltan" in B.toast(pag), "y dice que faltan radicados por dejar LISTOS → "+B.toast(pag)[:90])
+    print("2) la masiva no sale a ciegas: el aviso nombra el PENDIENTE y qué tiene mal")
+    # Del 04-11 al 07-12-2026 la masiva NO salía con un PENDIENTE. El 07-12 ella decidió que salga
+    # igual con aviso (t47). Aquí se vigila que la regla rota llegue al aviso.
+    ok(B.descargar(pag) is None, "no se descarga sin que ella elija")
+    ok(pag.evaluate("()=>{const d=document.getElementById('avisoSemanasDialog'); return !!(d && d.open);}"), "se abre el aviso antes de descargar")
+    det = pag.locator("#avisoSemanasDetalle").inner_text()
+    ok("202670000000500" in det and "PENDIENTE" in det.upper(), "nombra el radicado PENDIENTE → "+det[:140])
+    ok("infracci" in det.lower() or "Estado" in det, "y lo que tiene mal → "+det[:200])
+    pag.click("#avisoSemanasVolver"); pag.wait_for_timeout(300)
 
     print("3) al corregirlo, el radicado queda LISTO y la masiva sale")
     B.ir_a(pag,"202670000000500")

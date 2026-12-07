@@ -5,7 +5,8 @@
 # 2026"). El ANEXO salió "Res. 12/8/2025 de 2025" y "… de 2026 de 2026". Aquí se exige que la app
 # lo diga, y que una resolución bien escrita no dispare nada. Datos inventados; la forma del defecto
 # es la real. Hasta el 04-11-2026 avisaba sin bloquear; desde el rediseño simple el radicado queda
-# PENDIENTE y la masiva no sale hasta corregirlo.
+# PENDIENTE. Hasta el 07-12-2026 la masiva no salía así; desde ese día sale igual y el aviso de
+# antes de descargar lo nombra (decisión de ella, t47).
 import sys, os
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from playwright.sync_api import sync_playwright
@@ -39,7 +40,10 @@ with sync_playwright() as pw:
     ok("texto pegado" in bloques[CASOS[1][0]], "avisa que la resolución trae texto pegado")
     ok(not bloques[CASOS[2][0]] and not bloques[CASOS[3][0]], "y las resoluciones bien escritas no disparan nada → %r" % [bloques[CASOS[2][0]], bloques[CASOS[3][0]]])
     print("2) la masiva no sale hasta corregirlas; corregidas, salen las 4")
-    ok(B.descargar(pag) is None, "no sale con las dos mal escritas")
+    ok(B.descargar(pag) is None, "no sale a ciegas con las dos mal escritas")
+    av = B.texto_aviso(pag)
+    ok(CASOS[0][0] in av and CASOS[1][0] in av, "el aviso nombra las dos (07-12-2026: avisa, no frena) → "+av[:160])
+    B.cerrar_aviso(pag)
     for rad, bien in ((CASOS[0][0], "1368711"), (CASOS[1][0], "2103738236")):
         B.ir_a(pag, rad); B.escribir(pag, "#cc_res", bien)
         pag.click("#cc_save"); pag.wait_for_timeout(500); B.confirmar_nombre(pag)

@@ -30,9 +30,13 @@ la app o sin ella.
 | I8 | 27 columnas, con los títulos exactos y en el mismo orden | comparar con la cabecera patrón |
 | I9 | Ningún radicado asignado esa semana se queda fuera sin motivo registrado | cruce inverso: ORFEO → archivo, y cada ausencia explicada (agendamiento, devuelto, o salió de la bandeja) |
 | I10 | Toda resolución es solo el número: ni una fecha en su lugar ni texto pegado | expresión regular (aviso en el verificador; en la app frena desde el 04-11-2026) |
-| I11 | Ningún archivo sale con un solo radicado PENDIENTE: todo lo que se entrega pasó por `faltasDe` al guardar | la app no descarga con pendientes (t41); el verificador repite I1–I10 sobre el archivo |
+| I11 | Ningún archivo sale con un solo radicado PENDIENTE: todo lo que se entrega pasó por `faltasDe` al guardar | **Desde el 07-12-2026, por decisión de ella, la app ya no frena la descarga:** antes de descargar, el aviso nombra cada PENDIENTE con lo que le falta (t47, t48) y ella decide; el verificador repite I1–I10 sobre el archivo |
 
 **Si un cambio rompe una invariante, no sale. Sin excepciones y sin discusión.**
+
+**Desde el 07-12-2026 la app avisa y no frena** (I4, I11 y la revisión final del archivo): ella pidió
+que la masiva y la plantilla se generen siempre. Las invariantes siguen siendo la definición de un
+archivo bueno: un cambio que haga que el aviso deje de decir una violación, rompe la invariante.
 
 **Cómo se comprueban, en la práctica:** se abre `verificador.html` (está publicado junto a la app,
 y también funciona con doble clic sin internet), se sueltan la masiva, el reporte de ORFEO y la

@@ -322,7 +322,7 @@ memorando, y todos siguen el mismo patrón.
 | El conteo decía 219 y ORFEO 176 | Todas las fusiones comparan por `id` interno, ninguna por radicado: el mismo radicado pegado en dos sitios quedaba dos veces | Reparto por asignación + cuadre del conteo (t20) |
 | Agendamientos de la semana pasada mezclados | Al quitar repetidos se juntaba **solo por radicado**: un radicado reasignado perdía la asignación nueva y salía la vieja | Solo se junta con mismo radicado **y** misma fecha de asignación (t21) |
 | 124 radicados de agosto en la masiva del 2 de octubre | La masiva exportaba «todo lo que haya»: la palabra «semana» no existía para la app | Aviso de semanas mezcladas + descarga por rango (t25) |
-| 07-12-2026: no la dejó descargar la masiva por tener radicados de la semana pasada | El rediseño del 04-11 convirtió la mezcla de semanas en bloqueo (frenoDeEntrega + I4) y la única salida era cerrar la semana, que archiva también lo de esta | Mezcla de semanas avisa y no frena; diálogo «con todos» / «solo la semana más reciente» (t46) |
+| 07-12-2026: no la dejó descargar la masiva por tener radicados de la semana pasada | El rediseño del 04-11 convirtió la mezcla de semanas en bloqueo (frenoDeEntrega + I4) y la única salida era cerrar la semana, que archiva también lo de esta | Mezcla de semanas avisa y no frena; diálogo «con todos» / «solo la semana más reciente» (t46). Ese mismo día ella decidió que los PENDIENTES tampoco frenen, ni en la masiva ni en la plantilla: avisan (t47, t48) |
 | 34 correos rotos entregados sin una alerta | La regla era, literal, «¿tiene una arroba?» | R26: estructura, lo que sobre delante, espacios y dominio por parecido (t24) |
 | Un comparendo entregado como «11» | Ninguna regla miraba la longitud | R28, midiendo el número **corto**, que es el que sale al archivo (t24) |
 | Con la principal y la flotante abiertas, una dejaba de subir a la nube y mostraba «Se guardó desde otro lugar» el resto del día | Cada ventana sube con la marca de la última vez; en cuanto sube la otra, la marca queda vieja y Supabase rechaza la subida. La ventana rechazada se rendía. El servidor de mentira de las pruebas aceptaba todo, así que nadie lo vio | Al chocar, se trae la nube, se junta sin quitar nada (lo archivado no resucita) y se vuelve a subir (t27). `mock.py` ahora aplica el filtro como el real |
@@ -421,23 +421,31 @@ salta al siguiente PENDIENTE. «Dejar pendiente y seguir» existe para cuando el
 el radicado queda en la cola marcado, nunca se pierde. Tocar un radicado en la cola siempre lleva a
 él, sin preguntas.
 
-**Descargar la masiva** (`generarMasivaFinal`): con un solo PENDIENTE no descarga, dice cuántos
-faltan y abre el primero. El botón ya muestra «faltan N» antes de tocarlo. Con todos LISTOS revisa
-el archivo mismo (I1, I2, I5, I6, I7, I8 sobre las filas armadas) y descarga sin ventanas en
-medio. La plantilla de agendamientos exige igual que cada AGENDAMIENTO esté LISTO.
+**Descargar la masiva y la plantilla: SIEMPRE salen (07-12-2026).** Ese día no la dejó entregar
+la masiva porque tenía radicados de la semana pasada, y pidió: «sí o sí tiene que generarse la
+masiva». Luego decidió en dos tarjetas que tampoco frenen los PENDIENTES, ni en la masiva ni en la
+plantilla de agendamientos. Nada frena ya la descarga; lo que antes frenaba ahora AVISA.
 
-**Radicados de más de una semana (07-12-2026, a petición de ella: «sí o sí tiene que generarse la
-masiva»).** La mezcla de semanas AVISA y NO FRENA. La franja fija de arriba lo sigue diciendo desde
-que pasa. Al descargar o copiar la masiva sale el diálogo propio `#avisoSemanasDialog` con los
-radicados de cada semana y tres botones: «Descargar con todos» (principal), «Descargar solo la
-semana del …» (por si los viejos ya salieron en otra masiva) y «Volver sin descargar». Ninguna
-opción borra ni mueve nada de la lista. Un radicado reasignado (mismo número, otra fecha de
-asignación) sale UNA vez, con la asignación más reciente (`registrosDeLaMasiva`); la otra fila sigue
-en la lista y el diálogo lo nombra. Lo único que frena la descarga es: (1) un radicado PENDIENTE
-(`frenoDeEntrega`, aprobado el 04-11) y (2) la red final `revisarArchivoMasiva` (I1, I2, I5, I6, I7,
-I8), que con todos LISTOS no debería saltar nunca. Hasta el 07-12 también frenaban la mezcla de
-semanas (`frenoDeEntrega`) e I4 dentro de `revisarArchivoMasiva`, y eso la dejó sin poder entregar
-(t46).
+- `pedirMasiva` → `infoAntesDeDescargar`: si todo está LISTO, es una sola semana y la revisión
+  del archivo (`revisarArchivoMasiva`: I1, I2, I5, I6, I7, I8) no encuentra nada, descarga sin
+  ventanas en medio. Si no, abre el diálogo propio `#avisoSemanasDialog` (`abrirAvisoMasiva`) con:
+  los PENDIENTES que van en la masiva y qué le falta a cada uno; los que NO van por estar sin
+  clasificar o con un formato que no existe; lo que encontró la revisión del archivo y no está
+  dicho ya; y, si hay más de una semana, los radicados de cada una. Botones: «Descargar igual
+  (con todos)», «Descargar solo la semana del …» (solo con dos semanas o más, por si los viejos ya
+  salieron en otra masiva), «Ir al primer pendiente» y «Volver sin descargar». Copiar pasa por lo
+  mismo.
+- Un radicado reasignado (mismo número, otra fecha de asignación) sale UNA vez, con la
+  asignación más reciente (`registrosDeLaMasiva`); la otra fila sigue en la lista y el aviso lo nombra.
+- Ninguna opción borra ni cambia nada de la lista; los PENDIENTES siguen marcados. La constancia de
+  entrega (`registrarEntrega`) anota si salió con pendientes o hallazgos, y si fallara no impide la
+  descarga. Si una fila no se pudiera armar, sale con el radicado y lo demás vacío (`filaMasivaSegura`).
+- Plantilla de agendamientos (`conRevisionAgenda`): con agendamientos PENDIENTES abre
+  `#avisoAgendaDialog` con cada uno y qué le falta, y «Descargar igual», «Ir al primer pendiente»,
+  «Volver sin descargar».
+- La franja fija de arriba (`#avisoSemanas`) sigue diciendo desde que pasa que hay dos semanas.
+- Ya no existen `frenoDeEntrega` ni `estadoDeLaEntrega`. El botón sigue mostrando «faltan N».
+- Pruebas: t46 (semanas), t47 (pendientes en la masiva), t48 (pendientes en la plantilla).
 
 **Lo que se quitó** (escondido con `hidden data-quitado="04-11-2026"`, no borrado del código):
 la revisión previa y su diálogo, los avisos inmediatos al avanzar, las confirmaciones «es
